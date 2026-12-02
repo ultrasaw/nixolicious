@@ -20,6 +20,10 @@ export async function setupZellijStatus({ data, client, ui }, watch) {
   const families = new Set()
   const locations = new Map()
   const controller = new AbortController()
+  let automationOwners = new Set()
+  let watchingAutomations = false
+  let automationRequest = false
+  let automationTimer
   let disposed = false
   let timer
   let running = false
@@ -159,19 +163,57 @@ export async function setupZellijStatus({ data, client, ui }, watch) {
     ]
   }
 
+  async function refreshAutomations() {
+    if (disposed || !watchingAutomations || automationRequest || !client.experimental?.automation) return
+    clearTimeout(automationTimer)
+    automationRequest = true
+    const owners = new Set()
+    try {
+      // List across projects: a prompt can target a different session than its creator.
+      const items = await client.experimental.automation.list(undefined, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+      })
+      for (const item of items) {
+        if (item.status !== "active") continue
+        const owner = item.action.to?.session ?? item.sessionID
+        if (owner) owners.add(owner)
+      }
+    } catch {
+      // The experimental endpoint may be disabled or temporarily unavailable.
+    } finally {
+      automationRequest = false
+    }
+    if (disposed || !watchingAutomations) return
+    // The automation API has no lifecycle events for pause, deletion, or completion.
+    automationTimer = setTimeout(refreshAutomations, 5000)
+    if (owners.size === automationOwners.size && [...owners].every((id) => automationOwners.has(id))) return
+    automationOwners = owners
+    update(false)
+  }
+
   function update(sync = true) {
     if (disposed) return
     const route = ui.router.current()
     const rootID = route.type === "session" ? data.session.root(route.sessionID) : undefined
     const root = rootID && data.session.get(rootID)
     const ids = rootID ? new Set([rootID, ...data.session.family(rootID)]) : new Set()
+    if (watchingAutomations !== Boolean(rootID)) {
+      watchingAutomations = Boolean(rootID)
+      if (watchingAutomations) void refreshAutomations()
+      else {
+        clearTimeout(automationTimer)
+        automationOwners.clear()
+      }
+    }
     let attention = false
     let busy = false
+    let automation = false
     for (const id of ids) {
       const info = data.session.get(id)
       if (info?.location) locations.set(locationKey(info.location), info.location)
       attention ||= requests(id).some((key) => !dismissed.has(key))
       busy ||= (statuses.get(id) ?? data.session.status(id)) === "running"
+      automation ||= automationOwners.has(id)
       if (sync) {
         hydrate(`session:${id}`, () => data.session.sync(id))
         hydrate(`permission:${id}`, () => data.session.permission.sync(id))
@@ -186,7 +228,7 @@ export async function setupZellijStatus({ data, client, ui }, watch) {
     if (sync && root) hydrateFamily(rootID)
     const outcome = outcomes.has(rootID) ? outcomes.get(rootID) : root?.outcome
     const icon = attention ? "\u{1f514}" : busy ? "\u{1f528}" : shell ? "\u23f3" :
-      ["failed", "interrupted"].includes(outcome) ? "!" : root ? "\u2713" : "\u00b7"
+      automation ? "\u{1f552}" : ["failed", "interrupted"].includes(outcome) ? "!" : root ? "\u2713" : "\u00b7"
     const word = Array.from((root?.title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim().split(/\s+/u)[0])
     const label = word.length > 20 ? word.slice(0, 17).join("") + "..." : word.join("")
     name = label ? `${icon} ${label}` : icon
@@ -203,6 +245,7 @@ export async function setupZellijStatus({ data, client, ui }, watch) {
       dismissed.clear()
       hydrated.clear()
       families.clear()
+      void refreshAutomations()
       for (const ref of locations.values()) data.shell.invalidate(ref)
       for (const info of data.session.list()) {
         data.session.permission.invalidate(info.id)
@@ -245,6 +288,7 @@ export async function setupZellijStatus({ data, client, ui }, watch) {
     if (disposed) return
     disposed = true
     clearTimeout(timer)
+    clearTimeout(automationTimer)
     controller.abort()
     stopEvents()
     stopWatch()

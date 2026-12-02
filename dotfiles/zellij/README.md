@@ -7,7 +7,8 @@ truncated. There is no fixed application-name prefix.
 - Hammer: the selected conversation or any descendant is working or retrying.
 - Bell: waiting for a permission or question, including subagent prompts.
 - Hourglass: agents are idle, but an owned shell command is still running.
-- Checkmark: no agents or owned shell commands are running.
+- Clock (🕒): an OpenCode automation is active for this conversation or a descendant.
+- Checkmark: no agents, shells, or automations are active for this conversation.
 - Exclamation mark: no work remains and the root conversation failed or was interrupted.
 - Middle dot: no conversation has started yet.
 
@@ -25,7 +26,8 @@ The integration is a **CLI-only plugin**, auto-discovered at
 `opencode/plugins/zellij-status/tui.js`. It follows the viewed conversation's
 root family, not unrelated activity on the same server. It synchronizes existing
 descendants, prompts, and shells on attachment and reconnection, then follows live
-UI data without job polling. Zellij rendering is debounced independently of events.
+UI data. It refreshes automations every five seconds while a conversation is selected.
+Zellij rendering is debounced independently of events.
 
 The launcher no longer forces `--standalone`: the default shared service and
 explicit choices such as `oc --standalone` or `oc --server URL` all work. The

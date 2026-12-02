@@ -9,6 +9,7 @@ const hammer = "\u{1f528}"
 const bell = "\u{1f514}"
 const check = "\u2713"
 const hourglass = "\u23f3"
+const clock = "\u{1f552}"
 
 async function setup(t, options = {}) {
   await mkdir("/tmp/opencode", { recursive: true })
@@ -133,6 +134,12 @@ fs.renameSync(path + ".tmp", path)
       } finally { pending-- }
     } } },
     ui: { router: { current: () => route } },
+  }
+  if (options.automations) {
+    context.client.experimental = { automation: { list: async () => {
+      reads.push(["automations"])
+      return options.automations
+    } } }
   }
   dispose = await setupZellijStatus(context, (callback) => {
     update = callback
@@ -263,6 +270,43 @@ test("shell-only background work remains visible until every owned command stops
   h.emit("shell.deleted", { id: "s2" })
   h.emit("shell.exited", { id: "unowned", status: "killed" })
   await h.expect(`${check} Investigating`)
+})
+
+test("active automations follow the selected family and yield to prompts, agents, and shells", async (t) => {
+  const scheduled = { status: "active", sessionID: "grandchild", action: { type: "prompt", to: { session: "grandchild" } } }
+  const other = { status: "active", sessionID: "root", action: { type: "prompt", to: { session: "other" } } }
+  const paused = { status: "paused", sessionID: "root", action: { type: "code" } }
+  const h = await setup(t, { automations: [scheduled, other, paused], route: { type: "session", sessionID: "root" } })
+  await h.expect(`${clock} Investigating`)
+  h.shell("s1")
+  await h.expect(`${hourglass} Investigating`)
+  h.emit("session.execution.started", { sessionID: "root" })
+  await h.expect(`${hammer} Investigating`)
+  h.emit("permission.asked", { sessionID: "root", id: "p1" })
+  await h.expect(`${bell} Investigating`)
+  h.emit("session.execution.failed", { sessionID: "root" })
+  h.sessions.get("root").outcome = "failed"
+  h.emit("permission.replied", { sessionID: "root", requestID: "p1" })
+  h.emit("shell.exited", { id: "s1" })
+  await h.expect(`${clock} Investigating`)
+
+  scheduled.status = "done"
+  h.emit("server.connected", {})
+  await h.expect("! Investigating")
+  h.select("other")
+  await h.expect(`${clock} Fix`)
+  h.home()
+  await h.expect("\u00b7")
+})
+
+test("idle automation changes are picked up without session events", async (t) => {
+  const automations = [{ status: "active", sessionID: "root", action: { type: "code" } }]
+  const h = await setup(t, { automations, route: { type: "session", sessionID: "root" } })
+  await h.expect(`${clock} Investigating`)
+  automations.pop()
+  await delay(5000)
+  await h.expect(`${check} Investigating`)
+  assert.equal(h.reads.filter(([kind]) => kind === "automations").length, 2)
 })
 
 test("shell timeout, kill, and nonzero exit stop shell activity without declaring the agent failed", async (t) => {
