@@ -54,13 +54,17 @@
         opencode =
           let
             upstream = inputs.opencode.packages.${system}.opencode;
+            # These dev revisions ship stale x86_64-linux dependency hashes.
+            nodeModulesHashes = {
+              "e0bf30832b6d85d81b2dd826c0598e7adeaeb9dd" = "sha256-RXrwbOwbYAHuofiv5pgvXCmXlbNhOCrvLmDOT8FjiNs=";
+              "dc1a644204ad415720b40f8add985daa99d4cb80" = "sha256-a/ywqCM2zDe9l/otOtD+sap5uxYa3DjOotpPiZeEXp4=";
+            };
+            hash = nodeModulesHashes.${inputs.opencode.rev} or null;
           in
-          # This dev revision ships a stale x86_64-linux dependency hash.
-          # Scope the workaround so later updates use upstream's hash again.
-          if inputs.opencode.rev == "e0bf30832b6d85d81b2dd826c0598e7adeaeb9dd" then
+          if hash != null then
             upstream.override {
               node_modules = upstream.node_modules.override {
-                hash = "sha256-RXrwbOwbYAHuofiv5pgvXCmXlbNhOCrvLmDOT8FjiNs=";
+                inherit hash;
               };
             }
           else
