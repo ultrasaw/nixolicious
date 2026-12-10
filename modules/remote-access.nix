@@ -61,6 +61,8 @@
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      # tailscaled starts before its backend has joined the tailnet.
+      ExecStartPre = "${pkgs.unstable.tailscale}/bin/tailscale wait --timeout=60s";
       ExecStart = "${pkgs.unstable.tailscale}/bin/tailscale serve --bg --https=8443 http://127.0.0.1:18080";
       Restart = "on-failure";
       RestartSec = 5;
