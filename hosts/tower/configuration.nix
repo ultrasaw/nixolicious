@@ -14,8 +14,12 @@
   nix.gc = {
     automatic = true;
     dates = "weekly";
-    options = "--delete-older-than 1w";
   };
+
+  # Prune saved system generations before collecting their unused store paths.
+  systemd.services.nix-gc.preStart = ''
+    ${config.nix.package}/bin/nix-env --profile /nix/var/nix/profiles/system --delete-generations +5
+  '';
 
   # Hostname
   networking.hostName = "nixos";
