@@ -6,7 +6,7 @@ truncated. There is no fixed application-name prefix.
 
 - Hammer: the selected conversation or any descendant is working or retrying.
 - Bell: waiting for a permission or question, including subagent prompts.
-- Hourglass: agents are idle, but an owned shell command is still running.
+- Hourglass: agents are idle, but a shell command or background shell job is still running.
 - Clock (🕒): an OpenCode automation is active for this conversation or a descendant.
 - Checkmark: no agents, shells, or automations are active for this conversation.
 - Exclamation mark: no work remains and the root conversation failed or was interrupted.
@@ -14,6 +14,8 @@ truncated. There is no fixed application-name prefix.
 
 The bell takes priority over working indicators. A completed root does not hide
 running children or their shell commands, including descendants in other worktrees.
+The plugin checks both the worktree's shell list and the conversation's live
+background jobs, so a managed `gh run watch` keeps the hourglass after the agent replies.
 Only OpenCode-managed command lifetimes are tracked: a detached daemon launched
 with `nohup ... &` can outlive its shell and is not a tracked job.
 

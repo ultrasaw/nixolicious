@@ -105,6 +105,7 @@ fs.renameSync(path + ".tmp", path)
   const context = {
     data: {
       listen(callback) { listener = callback; return () => { listener = undefined } },
+      job: options.jobs && { list: (rootID) => options.jobs.get(rootID) ?? [] },
       session: {
         get: (id) => known.get(id),
         list: () => Array.from(known.values()),
@@ -269,6 +270,33 @@ test("shell-only background work remains visible until every owned command stops
   await h.expect(`${hourglass} Investigating`)
   h.emit("shell.deleted", { id: "s2" })
   h.emit("shell.exited", { id: "unowned", status: "killed" })
+  await h.expect(`${check} Investigating`)
+})
+
+test("background watchers keep an idle family busy even when its location has no shells", async (t) => {
+  const watcher = { id: "watch", kind: "shell", sessionID: "root", status: "running" }
+  const nested = { ...watcher, id: "nested", sessionID: "grandchild" }
+  const jobs = new Map([["root", [watcher]]])
+  const h = await setup(t, { jobs })
+  h.select("child")
+  await h.expect(`${hourglass} Investigating`)
+  h.select("other")
+  await h.expect(`${check} Fix`)
+  h.select()
+  h.emit("session.execution.started", { sessionID: "root" })
+  await h.expect(`${hammer} Investigating`)
+  h.emit("session.execution.succeeded", { sessionID: "root" })
+  await h.expect(`${hourglass} Investigating`)
+
+  // The TUI updates the reactive job list without a location-scoped shell event.
+  jobs.set("root", [])
+  h.notify()
+  await h.expect(`${check} Investigating`)
+  jobs.set("root", [nested])
+  h.notify()
+  await h.expect(`${hourglass} Investigating`)
+  jobs.set("root", [{ ...nested, status: "completed" }, { kind: "image", status: "running" }])
+  h.notify()
   await h.expect(`${check} Investigating`)
 })
 

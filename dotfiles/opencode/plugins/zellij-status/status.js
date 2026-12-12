@@ -220,7 +220,9 @@ export async function setupZellijStatus({ data, client, ui }, watch) {
         hydrate(`form:${id}`, () => data.session.form.sync(id))
       }
     }
-    let shell = false
+    // The TUI's reactive job list includes descendants and background commands
+    // that no longer appear in the location-scoped shell list.
+    let shell = Boolean(root && data.job?.list(rootID).some((job) => job.kind === "shell" && job.status === "running"))
     for (const [key, location] of locations) {
       shell ||= data.shell.list(location).some((item) => item.status === "running" && ids.has(item.metadata.sessionID))
       if (sync) hydrate(`shell:${key}`, () => data.shell.sync(location))
