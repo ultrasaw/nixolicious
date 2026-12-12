@@ -29,6 +29,14 @@ sudo nix-collect-garbage --delete-old
 sudo nix-store --delete --ignore-liveness
 ```
 
+### OpenCode dev
+
+Run `nix --extra-experimental-features 'nix-command flakes' run .#update-opencode`
+to update the `opencode` input separately from the other inputs. It records a
+corrected dependency hash if needed and saves the new pin only after OpenCode
+builds. If you already updated `flake.lock`, append `-- --locked` to check and
+repair the current pin without advancing it.
+
 ### Resend CLI
 
 `modules/resend.nix` checks npm for the latest Resend CLI on every system

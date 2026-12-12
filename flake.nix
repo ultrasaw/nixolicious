@@ -54,24 +54,27 @@
         opencode =
           let
             upstream = inputs.opencode.packages.${system}.opencode;
-            # These dev revisions ship stale x86_64-linux dependency hashes.
-            nodeModulesHashes = {
-              "e0bf30832b6d85d81b2dd826c0598e7adeaeb9dd" = "sha256-RXrwbOwbYAHuofiv5pgvXCmXlbNhOCrvLmDOT8FjiNs=";
-              "dc1a644204ad415720b40f8add985daa99d4cb80" = "sha256-a/ywqCM2zDe9l/otOtD+sap5uxYa3DjOotpPiZeEXp4=";
-            };
-            hash = nodeModulesHashes.${inputs.opencode.rev} or null;
+            hashes = builtins.fromJSON (builtins.readFile ./opencode-hashes.json);
+            hash = hashes.${inputs.opencode.rev} or null;
           in
-          if hash != null then
-            upstream.override {
-              node_modules = upstream.node_modules.override {
-                inherit hash;
-              };
-            }
+          if hash == null then
+            upstream
           else
-            upstream;
+            upstream.override {
+              node_modules = upstream.node_modules.override { inherit hash; };
+            };
       };
 
     in {
+      apps.${system}.update-opencode = {
+        type = "app";
+        program = lib.getExe (pkgs.writeShellApplication {
+          name = "update-opencode";
+          runtimeInputs = [ pkgs.coreutils pkgs.git pkgs.gnused pkgs.jq pkgs.util-linux ];
+          text = builtins.readFile ./scripts/update-opencode.sh;
+        });
+      };
+
       nixosConfigurations.tower = nixpkgs.lib.nixosSystem {
         specialArgs = {
           inherit inputs theme system;
