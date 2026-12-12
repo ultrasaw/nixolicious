@@ -70,6 +70,22 @@
     startLimitIntervalSec = 0;
   };
 
+  systemd.services.private-preview-serve = {
+    description = "Private preview HTTPS endpoint";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "tailscaled.service" ];
+    after = [ "tailscaled.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStartPre = "${pkgs.unstable.tailscale}/bin/tailscale wait --timeout=60s";
+      ExecStart = "${pkgs.unstable.tailscale}/bin/tailscale serve --bg --https=8444 http://127.0.0.1:18081";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    startLimitIntervalSec = 0;
+  };
+
   systemd.services.opencode-web = {
     description = "OpenCode web interface";
     wantedBy = [ "multi-user.target" ];
