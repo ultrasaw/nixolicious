@@ -300,23 +300,23 @@ test("background watchers keep an idle family busy even when its location has no
   await h.expect(`${check} Investigating`)
 })
 
-test("active automations follow the selected family and yield to prompts, agents, and shells", async (t) => {
+test("the automation clock accompanies live work and failures; attention takes priority", async (t) => {
   const scheduled = { status: "active", sessionID: "grandchild", action: { type: "prompt", to: { session: "grandchild" } } }
   const other = { status: "active", sessionID: "root", action: { type: "prompt", to: { session: "other" } } }
   const paused = { status: "paused", sessionID: "root", action: { type: "code" } }
   const h = await setup(t, { automations: [scheduled, other, paused], route: { type: "session", sessionID: "root" } })
   await h.expect(`${clock} Investigating`)
   h.shell("s1")
-  await h.expect(`${hourglass} Investigating`)
+  await h.expect(`${hourglass}${clock} Investigating`)
   h.emit("session.execution.started", { sessionID: "root" })
-  await h.expect(`${hammer} Investigating`)
+  await h.expect(`${hammer}${clock} Investigating`)
   h.emit("permission.asked", { sessionID: "root", id: "p1" })
   await h.expect(`${bell} Investigating`)
   h.emit("session.execution.failed", { sessionID: "root" })
   h.sessions.get("root").outcome = "failed"
   h.emit("permission.replied", { sessionID: "root", requestID: "p1" })
   h.emit("shell.exited", { id: "s1" })
-  await h.expect(`${clock} Investigating`)
+  await h.expect(`!${clock} Investigating`)
 
   scheduled.status = "done"
   h.emit("server.connected", {})
@@ -450,7 +450,7 @@ test("reconnect rehydrates missed activity instead of keeping stale event overri
 test("bounded Unicode titles are reactive without another execution event", async (t) => {
   const h = await setup(t)
   h.select()
-  for (const [title, label] of [["  Refactoring\tfiles", "Refactoring"], ["A".repeat(50), "A".repeat(17) + "..."],
+  for (const [title, label] of [["  Refactoring\tfiles", "Refactoring"], ["MVP 2", "MVP 2"], ["A".repeat(50), "A".repeat(17) + "..."],
     ["\u{1f431}".repeat(21), "\u{1f431}".repeat(17) + "..."], ["", ""]]) {
     h.emit("session.renamed", { sessionID: "root", title })
     await h.expect(label ? `${check} ${label}` : check)

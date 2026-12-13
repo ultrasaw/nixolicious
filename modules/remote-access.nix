@@ -87,7 +87,7 @@
   };
 
   systemd.services.opencode-web = {
-    description = "OpenCode web interface";
+    description = "Shared OpenCode service for terminal and web clients";
     wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" ];
     after = [ "network-online.target" ];
@@ -103,8 +103,17 @@
       XDG_STATE_HOME = "/home/gio/.local/state";
     };
 
+    # Pin the port in OpenCode's settings too, so CLI auto-start uses the same
+    # listener. On the first switch this stops the old registered daemon.
+    preStart = ''
+      port="$(${pkgs.opencode}/bin/opencode service get port)"
+      if [ "$port" != 4096 ]; then
+        ${pkgs.opencode}/bin/opencode service set port 4096
+      fi
+    '';
+
     serviceConfig = {
-      ExecStart = "${pkgs.opencode}/bin/opencode serve --hostname 127.0.0.1 --port 4096";
+      ExecStart = "${pkgs.opencode}/bin/opencode serve --service --hostname 127.0.0.1 --port 4096";
       Group = "users";
       Restart = "on-failure";
       RestartSec = 5;

@@ -178,7 +178,7 @@ in
       zs = "zellij --layout split";
       zj = "zellij attach --create main";
       oc = "${pkgs.bash}/bin/bash ${config.xdg.configHome}/zellij/scripts/opencode.sh";
-      ocw = "opencode --server http://127.0.0.1:4096 \"$PWD\"";
+      ocw = "${pkgs.bash}/bin/bash ${config.xdg.configHome}/zellij/scripts/opencode.sh \"$PWD\"";
     };
 
     history = {

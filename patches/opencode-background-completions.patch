@@ -1,0 +1,167 @@
+diff --git a/packages/tui/src/routes/session/grouping/session.ts b/packages/tui/src/routes/session/grouping/session.ts
+--- a/packages/tui/src/routes/session/grouping/session.ts
++++ b/packages/tui/src/routes/session/grouping/session.ts
+@@ -90,12 +90,27 @@
+   return activity
+ }
+ 
+-/** Instruction loads group; other messages stand alone. */
+ export function messagePath(message: SessionMessageInfo, verbosity: Verbosity): readonly GroupKind[] {
++  if (verbosity === "low" && isSuccessfulBackgroundCompletion(message)) return ["activity"]
+   if (instructionPaths(message).length === 0) return []
+   return verbosity === "low" ? ["activity", "instructions"] : ["instructions"]
+ }
+ 
++export function isSuccessfulBackgroundCompletion(message: SessionMessageInfo | undefined) {
++  if (message?.type !== "synthetic" || !message.description?.trim()) return false
++  const metadata = message.metadata
++  if (metadata?.state !== "completed") return false
++  if (metadata.source === "subagent") return true
++  return (
++    metadata.source === "shell" &&
++    typeof metadata.jobID === "string" &&
++    metadata.exit === 0 &&
++    metadata.signal === undefined &&
++    !metadata.timeout &&
++    !metadata.killed
++  )
++}
++
+ /** Files loaded by an instruction message; one load can carry several. */
+ export function instructionPaths(message: SessionMessageInfo | undefined): string[] {
+   if (message?.type !== "synthetic") return []
+diff --git a/packages/tui/src/routes/session/activity-summary.ts b/packages/tui/src/routes/session/activity-summary.ts
+--- a/packages/tui/src/routes/session/activity-summary.ts
++++ b/packages/tui/src/routes/session/activity-summary.ts
+@@ -6,7 +6,13 @@
+ } from "@opencode/client"
+ import { canonicalToolName, executeCalls } from "../../util/tool-display"
+ import { visitEntries } from "./anchor-view"
+-import { instructionPaths, type PartRef, type SessionEntry, type SessionNode } from "./grouping/session"
++import {
++  instructionPaths,
++  isSuccessfulBackgroundCompletion,
++  type PartRef,
++  type SessionEntry,
++  type SessionNode,
++} from "./grouping/session"
+ import { reasoningContent } from "./message-parts"
+ import { resolvePart } from "./rows"
+ 
+@@ -38,9 +44,18 @@
+   const files = new Set(
+     entries.flatMap((entry) => (entry.type === "message" ? instructionPaths(message(entry.messageID)) : [])),
+   )
++  const completions = entries.filter(
++    (entry) => entry.type === "message" && isSuccessfulBackgroundCompletion(message(entry.messageID)),
++  ).length
+   const summary = activitySummary(items, files.size, closed)
++  const label = [
++    summary.label,
++    completions ? `${completions} background completion${completions === 1 ? "" : "s"}` : "",
++  ]
++    .filter(Boolean)
++    .join(", ")
+   const current = items.find((item) => isActive(item, closed))
+-  return { ...summary, label: summary.label || (current ? busyLabel(current.part) : "") }
++  return { ...summary, label: label || (current ? busyLabel(current.part) : "") }
+ }
+ 
+ /** Status for a running item, independent of its details, so it doesn't flicker as they arrive. */
+diff --git a/packages/tui/src/routes/session/index.tsx b/packages/tui/src/routes/session/index.tsx
+--- a/packages/tui/src/routes/session/index.tsx
++++ b/packages/tui/src/routes/session/index.tsx
+@@ -2377,15 +2377,22 @@
+     if (source() === "codemode") return stringValue(metadata()?.jobID) ?? ""
+     return source() === "shell" ? text().replace(/\s+/g, " ").trim() : text()
+   }
++  const failed = () => {
++    const result = metadata()
++    if (state() === "error") return true
++    if (source() !== "shell" || state() !== "completed") return false
++    const nonzeroExit = typeof result?.exit === "number" && result.exit !== 0
++    return nonzeroExit || Boolean(result?.signal) || result?.timeout === true || result?.killed === true
++  }
+   const status = () => {
++    if (failed()) return "failed"
+     if (state() === "completed") return "finished"
+-    if (state() === "error") return "failed"
+     return state() ?? "finished"
+   }
+-  const heading = () => `${state() === "completed" ? "↳" : "!"} ${actor()} ${status()}`
++  const heading = () => `${state() === "completed" && !failed() ? "↳" : "!"} ${actor()} ${status()}`
+   const suffix = () => Locale.truncateWidth(` · ${description()}`, Math.max(0, ctx.width - 3 - stringWidth(heading())))
+   const color = () => {
+-    if (state() === "error") return theme.text.feedback.error.base
++    if (failed()) return theme.text.feedback.error.base
+     if (state() === "cancelled") return theme.text.feedback.warning.base
+     if (hover() && childID()) return theme.text.base
+     return theme.text.feedback.info.base
+diff --git a/packages/tui/test/cli/tui/session-verbosity.test.ts b/packages/tui/test/cli/tui/session-verbosity.test.ts
+--- a/packages/tui/test/cli/tui/session-verbosity.test.ts
++++ b/packages/tui/test/cli/tui/session-verbosity.test.ts
+@@ -89,6 +89,37 @@
+   ).toEqual([])
+ })
+ 
++test("low summarizes successful background jobs, while failures and interactive shells stay visible", () => {
++  const notice = (
++    id: string,
++    metadata: Extract<SessionMessageInfo, { type: "synthetic" }>["metadata"],
++  ): SessionMessageInfo => ({
++    id,
++    type: "synthetic",
++    description: "Background result",
++    text: "Result",
++    metadata,
++    time: { created: 1 },
++  })
++  const shell = { source: "shell", state: "completed", jobID: "job", exit: 0 }
++  const messages = [
++    notice("success", shell),
++    notice("subagent", { source: "subagent", state: "completed" }),
++    notice("nonzero", { ...shell, exit: 1 }),
++    notice("timeout", { ...shell, timeout: true }),
++    notice("cancelled", { ...shell, state: "cancelled" }),
++    notice("interactive", { source: "shell", state: "completed", exit: 0 }),
++  ]
++  const [activity, ...rest] = reduceSessionRows(messages, new Set(), false, "low")
++  if (activity.type !== "group") throw new Error("Expected an activity group")
++  expect(activity.kind).toBe("activity")
++  expect(activity.size).toBe(2)
++  expect(summarizeActivity(activity, (id) => messages.find((message) => message.id === id), [], true).label)
++    .toBe("2 background completions")
++  expect(rest).toEqual(messages.slice(2).map((message) => ({ type: "message", messageID: message.id })))
++  expect(reduceSessionRows(messages, new Set(), false, "high").every((row) => row.type === "message")).toBe(true)
++})
++
+ test("low hydration nests subgroups inside one activity group per run", () => {
+   const messages: SessionMessageInfo[] = [
+     { type: "user", id: "u", text: "Go", time: { created: 0 } },
+diff --git a/packages/tui/test/completion-notices.test.tsx b/packages/tui/test/completion-notices.test.tsx
+--- a/packages/tui/test/completion-notices.test.tsx
++++ b/packages/tui/test/completion-notices.test.tsx
+@@ -24,7 +24,8 @@
+     { source: "shell", state: "completed", shellID: "shell-1", label: "Shell finished", description: "Done" },
+     {
+       source: "shell",
+-      state: "error",
++      state: "completed",
++      exit: 1,
+       jobID: "shell-1",
+       label: "Shell failed",
+       description: "Long command ".repeat(30),
+@@ -186,6 +187,13 @@
+   )
+   try {
+     await Promise.race([ready.promise, task])
++    const summary = "1 background completion"
++    await setup.waitForFrame((frame) => frame.includes(summary))
++    await setup.waitForVisualIdle()
++    const collapsed = setup.captureCharFrame().split("\n")
++    const summaryY = collapsed.findIndex((line) => line.includes(summary))
++    expect(setup.captureCharFrame()).not.toContain("General finished")
++    await setup.mockMouse.click(collapsed[summaryY].indexOf(summary) + 1, summaryY)
+     await setup.waitForFrame((frame) => frame.includes("General finished"))
+     await setup.waitForVisualIdle()
+     const lines = setup.captureCharFrame().split("\n")

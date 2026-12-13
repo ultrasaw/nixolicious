@@ -229,10 +229,13 @@ export async function setupZellijStatus({ data, client, ui }, watch) {
     }
     if (sync && root) hydrateFamily(rootID)
     const outcome = outcomes.has(rootID) ? outcomes.get(rootID) : root?.outcome
-    const icon = attention ? "\u{1f514}" : busy ? "\u{1f528}" : shell ? "\u23f3" :
-      automation ? "\u{1f552}" : ["failed", "interrupted"].includes(outcome) ? "!" : root ? "\u2713" : "\u00b7"
-    const word = Array.from((root?.title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim().split(/\s+/u)[0])
-    const label = word.length > 20 ? word.slice(0, 17).join("") + "..." : word.join("")
+    const failed = ["failed", "interrupted"].includes(outcome)
+    const clock = automation ? "\u{1f552}" : ""
+    const icon = attention ? "\u{1f514}" : busy ? `\u{1f528}${clock}` : shell ? `\u23f3${clock}` :
+      failed ? `!${clock}` : clock || (root ? "\u2713" : "\u00b7")
+    const [first, second] = (root?.title ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim().split(/\s+/u)
+    const title = Array.from(/^\d+$/.test(second ?? "") ? `${first} ${second}` : first)
+    const label = title.length > 20 ? title.slice(0, 17).join("") + "..." : title.join("")
     name = label ? `${icon} ${label}` : icon
     schedule()
   }

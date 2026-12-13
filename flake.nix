@@ -56,13 +56,13 @@
             upstream = inputs.opencode.packages.${system}.opencode;
             hashes = builtins.fromJSON (builtins.readFile ./opencode-hashes.json);
             hash = hashes.${inputs.opencode.rev} or null;
-          in
-          if hash == null then
-            upstream
-          else
-            upstream.override {
+            package = if hash == null then upstream else upstream.override {
               node_modules = upstream.node_modules.override { inherit hash; };
             };
+          in
+          package.overrideAttrs (old: {
+            patches = (old.patches or []) ++ [ ./patches/opencode-background-completions.patch ];
+          });
       };
 
     in {
