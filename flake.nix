@@ -62,6 +62,29 @@
           in
           package.overrideAttrs (old: {
             patches = (old.patches or []) ++ [ ./patches/opencode-background-completions.patch ];
+            # Bun embeds these files. Fix the build copies before OpenCode
+            # hashes the PTY and bundles the native modules, not at runtime.
+            preBuild = (old.preBuild or "") + ''
+              (
+                cd packages/core
+                pty=$(node -p '
+                  require("node:module").createRequire(require.resolve("@opencode/pty/package.json"))
+                    .resolve("@opencode/pty-linux-x64-gnu/bin/opencode-pty")
+                ')
+                chmod u+wx "$pty"
+                patchelf \
+                  --set-interpreter ${prev.stdenv.cc.bintools.dynamicLinker} \
+                  --set-rpath ${prev.stdenv.cc.libc}/lib "$pty"
+                "$pty" --help >/dev/null
+
+                for module in @parcel/watcher-linux-x64-glibc @number0/iroh-linux-x64-gnu; do
+                  addon=$(node -p 'require.resolve(process.argv[1])' "$module")
+                  chmod u+w "$addon"
+                  patchelf --add-rpath ${prev.stdenv.cc.cc.lib}/lib "$addon"
+                  bun -e 'require(process.argv[1])' "$addon"
+                done
+              )
+            '';
           });
       };
 

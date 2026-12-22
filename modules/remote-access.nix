@@ -113,6 +113,8 @@
     '';
 
     serviceConfig = {
+      # Inherited default only: experiment launchers can override it with taskset.
+      CPUAffinity = "28 29";
       ExecStart = "${pkgs.opencode}/bin/opencode serve --service --hostname 127.0.0.1 --port 4096";
       Group = "users";
       Restart = "on-failure";

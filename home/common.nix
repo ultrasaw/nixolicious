@@ -304,8 +304,18 @@ in
   programs.opencode = {
     enable = true;
     package = pkgs.opencode;
+    context = ''
+      Use Git alone for checkpoints and recovery. In your own Git worktree,
+      unless the user or repository directs otherwise, commit periodically
+      at coherent, tested milestones and before handoff. Inspect status and
+      review the diff first. Stage and commit only your task's files or hunks;
+      preserve unrelated changes, including staged work. If ownership is
+      unclear, leave the changes uncommitted and report why. Do not push or
+      rewrite history unless explicitly requested.
+    '';
     settings = {
       "$schema" = "https://opencode.ai/config.json";
+      snapshots = false;
       experimental.todo = true;
       compaction = {
         auto = true;
