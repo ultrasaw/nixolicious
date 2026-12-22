@@ -78,6 +78,14 @@
   # QMK
   hardware.keyboard.qmk.enable = true;
 
+  # Keep a history of machine checks and corrected hardware errors.
+  hardware.rasdaemon.enable = true;
+
+  services.hardware.openrgb = {
+    enable = true;
+    motherboard = "intel";
+  };
+
   # Pipewire for audio
   services.pulseaudio.enable = false;
   hardware.bluetooth.enable = true;
